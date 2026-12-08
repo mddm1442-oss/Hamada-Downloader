@@ -1,0 +1,52 @@
+name: Build Hamada APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project if uploaded as ZIP
+        run: |
+          if [ -f Hamada_V5_Automatic_APK_Build.zip ]; then
+            mkdir -p source
+            unzip -q Hamada_V5_Automatic_APK_Build.zip -d source
+          elif [ -f settings.gradle ]; then
+            mkdir -p source
+            cp settings.gradle build.gradle source/
+            cp -r app source/
+          else
+            echo 'Upload Hamada_V5_Automatic_APK_Build.zip to repository root.'
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Build Android APK
+        working-directory: source
+        run: gradle --no-daemon :app:assembleDebug --stacktrace
+      - name: Verify and name APK
+        run: |
+          cp source/app/build/outputs/apk/debug/app-debug.apk Hamada_Downloader_V5.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose Hamada_Downloader_V5.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hamada_Downloader_V5
+          path: Hamada_Downloader_V5.apk
+          if-no-files-found: error
+          retention-days: 7
